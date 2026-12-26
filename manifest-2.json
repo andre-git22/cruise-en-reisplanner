@@ -1,0 +1,9 @@
+{
+  "name": "Cruise & Stedentrip Planner",
+  "short_name": "Reisplanner",
+  "start_url": "cruise-stedentrip-planner-iphone-v1.0.0.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": []
+}

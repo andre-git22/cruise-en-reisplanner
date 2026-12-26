@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cruise &amp; Stedentrip Planner — MacBook (v1.0.0)</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f766e;
+      --primary-light: #ccfbf1;
+      --accent: #1d4ed8;
+      --plan-a: #0f766e;
+      --plan-b: #b45309;
+      --plan-b-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .badge {
+      background: rgba(255,255,255,0.16);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .header-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    select, button, input, textarea { font-family: inherit; font-size: 0.9rem; }
+    .trip-select {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: #115e59; }
+    .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .btn-sm { padding: 4px 10px; font-size: 0.8rem; }
+    .boarding-banner {
+      background: linear-gradient(90deg, #0f766e, #0369a1);
+      color: #fff;
+      padding: 8px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .boarding-banner.hidden { display: none; }
+    .tabs {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+    main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .desktop-split {
+      display: grid;
+      grid-template-columns: minmax(420px, 1.15fr) minmax(380px, 0.85fr);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .desktop-split { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card h2, .card h3 { margin: 0 0 10px 0; }
+    .day-pills {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+    }
+    .day-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .day-pill.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .plan-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .plan-toggle button {
+      border: none;
+      background: var(--surface);
+      padding: 5px 12px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.82rem;
+    }
+    .plan-toggle button.active-a { background: var(--plan-a); color: #fff; }
+    .plan-toggle button.active-b { background: var(--plan-b); color: #fff; }
+    .timeline-item {
+      border-left: 3px solid var(--plan-a);
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      background: var(--surface-alt);
+      border-radius: 0 8px 8px 0;
+      cursor: pointer;
+    }
+    .timeline-item.plan-b { border-left-color: var(--plan-b); background: #fffbeb; }
+    .timeline-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .timeline-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .timeline-details {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 0.86rem;
+      display: none;
+    }
+    .timeline-item.open .timeline-details { display: block; }
+    .map-card { position: sticky; top: 112px; }
+    #map {
+      width: 100%;
+      height: 520px;
+      border-radius: 10px;
+      background: #e2e8f0;
+      border: 1px solid var(--border);
+    }
+    .map-offline-note {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--surface-alt); font-weight: 700; }
+    .checklist-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .checklist-item.checked span { text-decoration: line-through; color: var(--muted); }
+    textarea.code-box {
+      width: 100%;
+      min-height: 180px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-top: 10px;
+      font-size: 0.86rem;
+    }
+    .alert-ok { background: var(--primary-light); color: #134e4a; }
+    .alert-err { background: var(--danger-bg); color: var(--danger); }
+    .alert-warn { background: var(--plan-b-bg); color: #78350f; }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .pill-a { background: var(--primary-light); color: #0f766e; }
+    .pill-b { background: var(--plan-b-bg); color: #b45309; }
+    .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 800px) { .grid-2 { grid-template-columns: 1fr; } }
+    .note-input { width: 100%; min-height: 70px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Cruise &amp; Stedentrip Planner</h1>
+      <span class="badge">MacBook · v1.0.0</span>
+    </div>
+    <div class="header-controls">
+      <select id="tripSelect" class="trip-select" aria-label="Kies reis"></select>
+      <span id="offlineBadge" class="badge">Online</span>
+    </div>
+  </header>
+
+  <div id="boardingBanner" class="boarding-banner hidden">
+    <span id="boardingText">Boarding-aftelklok</span>
+    <span id="boardingCountdown">--:--:--</span>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="planner">Dagplan &amp; Kaart</button>
+    <button class="tab-btn" data-tab="excursions">Excursies (Top 5+)</button>
+    <button class="tab-btn" data-tab="packing">Paklijst</button>
+    <button class="tab-btn" data-tab="patch">JSON-Patch &amp; Beheer</button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: PLANNER + SPLIT MAP -->
+    <section id="tab-planner" class="tab-panel active">
+      <div class="day-pills" id="dayPills"></div>
+      <div class="desktop-split">
+        <div>
+          <div class="card">
+            <div class="flex-between">
+              <div>
+                <h2 id="dayTitle">Dag</h2>
+                <div id="daySubtitle" style="font-size:0.86rem;color:var(--muted);"></div>
+              </div>
+              <div class="plan-toggle" aria-label="Kies Plan A of Plan B">
+                <button id="btnPlanA" type="button">Plan A (Buiten)</button>
+                <button id="btnPlanB" type="button">Plan B (Weer)</button>
+              </div>
+            </div>
+            <div id="dayTimeline" style="margin-top:14px;"></div>
+          </div>
+
+          <div class="card">
+            <h3>Eigen dagnotitie <span style="font-weight:400;font-size:0.8rem;color:var(--muted);">(opgeslagen in userState)</span></h3>
+            <textarea id="dayNote" class="note-input" placeholder="Bijv. treinkaartje al gekocht, ontmoetingspunt..."></textarea>
+          </div>
+        </div>
+
+        <div class="card map-card">
+          <div class="flex-between" style="margin-bottom:8px;">
+            <h3 style="margin:0;">Interactieve Route- &amp; Havenkaart</h3>
+            <button id="btnFitMap" class="btn btn-sm" type="button">Zoom passend</button>
+          </div>
+          <div id="map"></div>
+          <div class="map-offline-note" id="mapNote">
+            Groen = Plan A · Amber = Plan B · Blauw = Ankerpunt (Hotel / Cruise-terminal). Kaart laadt pas zodra deze nodig is (lazy loading).
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EXCURSIONS -->
+    <section id="tab-excursions" class="tab-panel">
+      <div class="card">
+        <h2>Vergelijking Excursies (Top 5+): Zelfstandig vs. Georganiseerd</h2>
+        <p style="font-size:0.86rem;color:var(--muted);margin-top:0;">
+          Overzicht van zelfstandige OV-/wandelopties versus georganiseerde excursies. Alle beoordelingen zijn gebaseerd op reistijd, kosten, inspanning en flexibiliteit.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Excursie</th>
+                <th>Type</th>
+                <th>Duur</th>
+                <th>Indicatie kosten</th>
+                <th>Inspanning</th>
+                <th>Status</th>
+                <th>Toelichting</th>
+              </tr>
+            </thead>
+            <tbody id="excursionRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PACKING -->
+    <section id="tab-packing" class="tab-panel">
+      <div class="card">
+        <div class="flex-between">
+          <div>
+            <h2 style="margin:0;">Paklijst</h2>
+            <div id="packingProgress" style="font-size:0.85rem;color:var(--muted);"></div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input id="newPackItem" type="text" placeholder="Extra item toevoegen..." style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;" />
+            <button id="btnAddPack" class="btn btn-primary btn-sm" type="button">Toevoegen</button>
+          </div>
+        </div>
+        <div id="packingList" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: JSON PATCH & STATE -->
+    <section id="tab-patch" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>JSON-Patch Engine (Schema v1.0)</h2>
+          <p style="font-size:0.84rem;color:var(--muted);margin-top:0;">
+            Plak hier een gerichte patch om een dag, tijd of notitie in <code>tripData</code> bij te werken. Je eigen <code>userState</code> (vinkjes, Plan A/B-keuzes, notities) blijft altijd behouden.
+          </p>
+          <textarea id="patchInput" class="code-box" spellcheck="false">{
+  "tripId": "malaga-2026",
+  "dayId": "mal-2",
+  "updates": {
+    "subtitle": "Geüpdatete wandeldag (via veilige JSON-patch)"
+  }
+}</textarea>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <button id="btnPreviewPatch" class="btn" type="button">1. Valideer &amp; Preview</button>
+            <button id="btnApplyPatch" class="btn btn-primary" type="button" disabled>2. Patch Toepassen</button>
+            <button id="btnUndoPatch" class="btn" type="button" disabled>Ongedaan maken</button>
+          </div>
+          <div id="patchFeedback"></div>
+        </div>
+
+        <div class="card">
+          <h2>Backup, Export &amp; Reset</h2>
+          <p style="font-size:0.84rem;color:var(--muted);margin-top:0;">
+            <code>tripData</code> en <code>userState</code> zijn strikt gescheiden opgeslagen. Exporteer of herstel hier je volledige status.
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button id="btnExportState" class="btn" type="button">Exporteer userState (.json)</button>
+            <button id="btnExportTrip" class="btn" type="button">Exporteer tripData (.json)</button>
+            <button id="btnResetDemo" class="btn btn-danger" type="button">Reset naar standaarddata</button>
+          </div>
+          <div id="storageStats" class="alert alert-ok"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const APP_VERSION = "1.0.0";
+    const SCHEMA_VERSION = "1.0";
+    const STORAGE_TRIP_KEY = "cst_planner_tripData_v1";
+    const STORAGE_USER_KEY = "cst_planner_userState_v1";
+    const STORAGE_BACKUP_KEY = "cst_planner_backup_v1";
+
+    const DEFAULT_TRIP_DATA = {
+      schemaVersion: SCHEMA_VERSION,
+      trips: [
+        {
+          id: "malaga-2026",
+          name: "Málaga Stedentrip (28 dec 2026 – 7 jan 2027)",
+          type: "city",
+          anchor: { name: "Verblijf nabij Paseo Martiricos", lat: 36.7294, lng: -4.4267 },
+          days: [
+            {
+              id: "mal-1",
+              date: "2026-12-28",
+              label: "Dag 1",
+              title: "Aankomst & Historisch Centrum",
+              subtitle: "Te voet verkennen nabij Paseo Martiricos",
+              planA: [
+                { time: "14:00", title: "Inchecken & korte wandeling langs Guadalmedina", mode: "Te voet · 20 min", lat: 36.7294, lng: -4.4267, details: "Bagage droppen en rustig richting Calle Larios wandelen." },
+                { time: "16:30", title: "Alcazaba & Romeins Theater (buitenom)", mode: "Te voet · 15 min", lat: 36.7212, lng: -4.4158, details: "Mooie zonsondergang en fotomomenten bij het historische centrum." }
+              ],
+              planB: [
+                { time: "14:00", title: "Museo Carmen Thyssen / Picasso Museum", mode: "Te voet · 15 min", lat: 36.7214, lng: -4.4227, details: "Overdekt cultuurprogramma bij regenachtig weer." },
+                { time: "16:30", title: "Mercado Central de Atarazanas (overdekt)", mode: "Te voet · 10 min", lat: 36.7186, lng: -4.4241, details: "Lokale gastronomie proeven." }
+              ]
+            },
+            {
+              id: "mal-2",
+              date: "2026-12-30",
+              label: "Dag 3",
+              title: "Kustwandeling Pedregalejo & El Palo",
+              subtitle: "Zelfstandig te voet / stadsbus terug",
+              planA: [
+                { time: "10:00", title: "Boulevardwandeling naar Pedregalejo", mode: "Te voet · 55 min", lat: 36.7216, lng: -4.3792, details: "Vlakke kustroute met fotostops." },
+                { time: "13:00", title: "Lunch aan de boulevard in El Palo", mode: "Te voet · 15 min", lat: 36.7191, lng: -4.3612, details: "Terugweg eventueel met lokale buslijn." }
+              ],
+              planB: [
+                { time: "10:00", title: "Centre Pompidou Málaga (overdekt)", mode: "Bus / Te voet · 25 min", lat: 36.7192, lng: -4.4126, details: "Moderne kunst onder de bekende kubus bij Muelle Uno." },
+                { time: "13:30", title: "Muelle Uno (deels overdekt) & lunch", mode: "Te voet · 5 min", lat: 36.7180, lng: -4.4119, details: "Compact alternatief zonder lange natte wandeling." }
+              ]
+            },
+            {
+              id: "mal-10",
+              date: "2027-01-06",
+              label: "Dag 10",
+              title: "Caminito del Rey (Geboekt)",
+              subtitle: "Dagexcursie per trein naar El Chorro",
+              planA: [
+                { time: "08:30", title: "Trein Málaga María Zambrano → El Chorro", mode: "OV · 45 min", lat: 36.7126, lng: -4.4316, details: "Zelfstandig per trein; op tijd aanwezig zijn voor shuttlebus." },
+                { time: "11:00", title: "Wandeling Caminito del Rey", mode: "Te voet · 3 uur", lat: 36.9154, lng: -4.7725, details: "Gepland en geboekt voor 6 januari 2027 (3 personen)." }
+              ],
+              planB: [
+                { time: "10:00", title: "Let op: weerscheck voor Caminito del Rey", mode: "Check online", lat: 36.9154, lng: -4.7725, details: "Bij harde wind/sluiting uitwijken naar binnenmusea in Málaga stad." }
+              ]
+            }
+          ],
+          excursions: [
+            { name: "Caminito del Rey", type: "Zelfstandig (OV)", duration: "6–7 uur", cost: "Laag–Middel", effort: "Middel", status: "Geboekt (6 jan)", note: "Goedkoper en flexibeler dan groepsbus." },
+            { name: "Ronda dagtrip", type: "Zelfstandig (OV)", duration: "8 uur", cost: "Laag", effort: "Middel", status: "Optioneel", note: "Mooie kloof en oude brug." },
+            { name: "Nerja & Balcón de Europa", type: "Zelfstandig (Bus)", duration: "6 uur", cost: "Laag", effort: "Laag", status: "Optioneel", note: "Combineerbaar met grotten bij regen." },
+            { name: "Pedregalejo & El Palo", type: "Te voet", duration: "4 uur", cost: "Gratis", effort: "Laag–Middel", status: "Gepland", note: "Authentieke visserswijken." },
+            { name: "Alcazaba & Gibralfaro", type: "Te voet", duration: "3 uur", cost: "Laag", effort: "Middel", status: "Gepland", note: "Uitzicht en erfgoed." },
+            { name: "Georganiseerde bustour", type: "Georganiseerd", duration: "8–9 uur", cost: "Hoog", effort: "Laag", status: "Niet gekozen", note: "Minder vrijheid dan eigen tempo." }
+          ],
+          packing: [
+            { id: "p-1", text: "Paspoort / ID-kaart", cat: "Documenten" },
+            { id: "p-2", text: "Caminito del Rey tickets (offline opgeslagen)", cat: "Documenten" },
+            { id: "p-3", text: "Goede wandelschoenen", cat: "Kleding" },
+            { id: "p-4", text: "Regenjas / laagjes (Plan B)", cat: "Kleding" },
+            { id: "p-5", text: "Powerbank + iPhone-kabel", cat: "Tech" }
+          ]
+        },
+        {
+          id: "ms1-carib-2027",
+          name: "Mein Schiff 1 — Caribbean (17 nov 2027 · 14 dagen)",
+          type: "cruise",
+          anchor: { name: "Cruise Terminal La Romana", lat: 18.4148, lng: -68.9675 },
+          boardingTime: "2027-11-17T18:00:00-04:00",
+          days: [
+            {
+              id: "ms1-1",
+              date: "2027-11-17",
+              label: "Dag 1",
+              title: "Inscheping La Romana",
+              subtitle: "Eerste cruise — rustig inchecken & schip verkennen",
+              boardingIso: "2027-11-17T18:00:00-04:00",
+              planA: [
+                { time: "14:00", title: "Inscheping Cruise Terminal La Romana", mode: "Transfer", lat: 18.4148, lng: -68.9675, details: "Balkonhut rustig gelegen weg van liften, bars en theater." },
+                { time: "16:30", title: "Veiligheidsinstructie & verkenning dek", mode: "Te voet", lat: 18.4148, lng: -68.9675, details: "Orientatie op restaurants en rustige zitplekken." }
+              ],
+              planB: [
+                { time: "15:00", title: "Binnenlounge & hut inrichten", mode: "Aan boord", lat: 18.4148, lng: -68.9675, details: "Altijd droog alternatief bij tropische bui." }
+              ]
+            },
+            {
+              id: "ms1-2",
+              date: "2027-11-18",
+              label: "Dag 2",
+              title: "Zeedaag — Rustig wennen",
+              subtitle: "Geen boarding-stress, volle dag aan boord",
+              planA: [
+                { time: "10:00", title: "Balkon/dek & excursiekeuzes controleren", mode: "Aan boord", lat: 18.2, lng: -68.5, details: "Controleer voor komende havens de all-aboard tijden." }
+              ],
+              planB: [
+                { time: "10:00", title: "Binnenactiviteiten & kaart offline checken", mode: "Aan boord", lat: 18.2, lng: -68.5, details: "Download eventueel extra routekaarten." }
+              ]
+            }
+          ],
+          excursions: [
+            { name: "Zelfstandig stadswandeling haven", type: "Te voet", duration: "3 uur", cost: "Gratis", effort: "Laag", status: "Aanbevolen", note: "Altijd 60 min buffer voor all-aboard." },
+            { name: "Rederij-excursie (eilandtour)", type: "Georganiseerd", duration: "5 uur", cost: "Hoog", effort: "Laag", status: "Vergelijken", note: "Schip wacht bij vertraging." },
+            { name: "Lokale taxi / stranddag", type: "Zelfstandig", duration: "4 uur", cost: "Middel", effort: "Laag", status: "Optioneel", note: "Prijs vooraf afspreken." },
+            { name: "Catamaran / snorkel", type: "Georganiseerd", duration: "4 uur", cost: "Hoog", effort: "Middel", status: "Optioneel", note: "Let op annulering bij wind." },
+            { name: "Cultuur & markt lokaal", type: "Te voet / OV", duration: "3 uur", cost: "Laag", effort: "Middel", status: "Optioneel", note: "Ideaal voor fotografie." }
+          ],
+          packing: [
+            { id: "c-1", text: "Cruise-boardingpassen (geprint & digitaal)", cat: "Documenten" },
+            { id: "c-2", text: "Paspoort (geldig na terugkomst)", cat: "Documenten" },
+            { id: "c-3", text: "Wereldstekker & powerbank", cat: "Tech" },
+            { id: "c-4", text: "Lichte kleding & regencape", cat: "Kleding" }
+          ]
+        },
+        {
+          id: "aidastella-2027",
+          name: "AIDAstella — Antalya (7 nov 2027 · 14 dagen)",
+          type: "cruise",
+          anchor: { name: "Antalya Cruise Port", lat: 36.8318, lng: 30.6075 },
+          boardingTime: "2027-11-07T18:00:00+03:00",
+          days: [
+            {
+              id: "as-1",
+              date: "2027-11-07",
+              label: "Dag 1",
+              title: "Inscheping Antalya (14-daagse route)",
+              subtitle: "Vertrek 7 november 2027",
+              boardingIso: "2027-11-07T18:00:00+03:00",
+              planA: [
+                { time: "13:30", title: "Aankomst haven & inchecken AIDAstella", mode: "Transfer", lat: 36.8318, lng: 30.6075, details: "14-daagse reis; controleer hutlocatie." }
+              ],
+              planB: [
+                { time: "15:00", title: "Binnenverkenning schip", mode: "Aan boord", lat: 36.8318, lng: 30.6075, details: "Overdekt programma bij regen." }
+              ]
+            }
+          ],
+          excursions: [
+            { name: "Kaleiçi (Oude Stad Antalya)", type: "Te voet / Tram", duration: "4 uur", cost: "Laag", effort: "Middel", status: "Aanbevolen", note: "Perfect zelfstandig te doen." },
+            { name: "Havenboulevard & markten", type: "Te voet", duration: "2–3 uur", cost: "Gratis", effort: "Laag", status: "Optioneel", note: "Rustig tempo." },
+            { name: "Rederij cultuurexcursie", type: "Georganiseerd", duration: "6 uur", cost: "Hoog", effort: "Middel", status: "Vergelijken", note: "Handig bij grote afstand." },
+            { name: "Archeologisch museum", type: "OV / Taxi", duration: "2 uur", cost: "Laag", effort: "Laag", status: "Plan B", note: "Goed regen-alternatief." },
+            { name: "Kustlijn wandeling", type: "Te voet", duration: "3 uur", cost: "Gratis", effort: "Middel", status: "Optioneel", note: "Fotogenieke kliffen." }
+          ],
+          packing: [
+            { id: "a-1", text: "Cruise-documenten (14 dagen)", cat: "Documenten" },
+            { id: "a-2", text: "Comfortabele wandelschoenen", cat: "Kleding" }
+          ]
+        }
+      ]
+    };
+
+    const DEFAULT_USER_STATE = {
+      activeTripId: "malaga-2026",
+      activeDayByTrip: {},
+      planChoiceByDay: {},
+      notesByDay: {},
+      packedItems: {},
+      customPackItems: {}
+    };
+
+    let tripData = loadJson(STORAGE_TRIP_KEY, DEFAULT_TRIP_DATA);
+    let userState = loadJson(STORAGE_USER_KEY, DEFAULT_USER_STATE);
+    let pendingPatch = null;
+    let mapInstance = null;
+    let mapLayerGroup = null;
+    let boardingInterval = null;
+
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return structuredClone(fallback);
+        return JSON.parse(raw);
+      } catch (e) {
+        return structuredClone(fallback);
+      }
+    }
+    function saveTripData() { localStorage.setItem(STORAGE_TRIP_KEY, JSON.stringify(tripData)); updateStats(); }
+    function saveUserState() { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(userState)); updateStats(); }
+
+    function getActiveTrip() {
+      return tripData.trips.find(t => t.id === userState.activeTripId) || tripData.trips[0];
+    }
+    function getActiveDay(trip) {
+      const savedId = userState.activeDayByTrip[trip.id];
+      return trip.days.find(d => d.id === savedId) || trip.days[0];
+    }
+
+    function updateOfflineBadge() {
+      const el = document.getElementById("offlineBadge");
+      el.textContent = navigator.onLine ? "Online" : "Offline (cache)";
+    }
+    window.addEventListener("online", updateOfflineBadge);
+    window.addEventListener("offline", updateOfflineBadge);
+
+    function renderTripSelect() {
+      const sel = document.getElementById("tripSelect");
+      sel.innerHTML = tripData.trips.map(t => `<option value="${t.id}" ${t.id === getActiveTrip().id ? "selected" : ""}>${t.name}</option>`).join("");
+      sel.onchange = () => {
+        userState.activeTripId = sel.value;
+        saveUserState();
+        renderAll();
+      };
+    }
+
+    function renderBoardingBanner(trip) {
+      const banner = document.getElementById("boardingBanner");
+      if (boardingInterval) clearInterval(boardingInterval);
+      if (trip.type !== "cruise" || !trip.boardingTime) {
+        banner.classList.add("hidden");
+        return;
+      }
+      banner.classList.remove("hidden");
+      document.getElementById("boardingText").textContent = `Boarding-aftelklok: ${trip.anchor.name}`;
+      const target = new Date(trip.boardingTime).getTime();
+      const tick = () => {
+        const diff = target - Date.now();
+        if (diff <= 0) {
+          document.getElementById("boardingCountdown").textContent = "Aan boord / Vertrokken";
+          return;
+        }
+        const days = Math.floor(diff / 86400000);
+        const hrs = Math.floor((diff % 86400000) / 3600000);
+        const mins = Math.floor((diff % 3600000) / 60000);
+        document.getElementById("boardingCountdown").textContent = `${days}d ${String(hrs).padStart(2,"0")}u ${String(mins).padStart(2,"0")}m`;
+      };
+      tick();
+      boardingInterval = setInterval(tick, 30000);
+    }
+
+    function renderDayPills(trip, activeDay) {
+      const wrap = document.getElementById("dayPills");
+      wrap.innerHTML = trip.days.map(d =>
+        `<button class="day-pill ${d.id === activeDay.id ? "active" : ""}" data-day="${d.id}">${d.label} · ${d.date}</button>`
+      ).join("");
+      wrap.querySelectorAll(".day-pill").forEach(btn => {
+        btn.onclick = () => {
+          userState.activeDayByTrip[trip.id] = btn.dataset.day;
+          saveUserState();
+          renderPlannerTab();
+        };
+      });
+    }
+
+    function renderPlannerTab() {
+      const trip = getActiveTrip();
+      const day = getActiveDay(trip);
+      renderBoardingBanner(trip);
+      renderDayPills(trip, day);
+
+      document.getElementById("dayTitle").textContent = `${day.label}: ${day.title}`;
+      document.getElementById("daySubtitle").textContent = `${day.date} — ${day.subtitle}`;
+
+      const plan = userState.planChoiceByDay[day.id] || "A";
+      const btnA = document.getElementById("btnPlanA");
+      const btnB = document.getElementById("btnPlanB");
+      btnA.className = plan === "A" ? "active-a" : "";
+      btnB.className = plan === "B" ? "active-b" : "";
+      btnA.onclick = () => { userState.planChoiceByDay[day.id] = "A"; saveUserState(); renderPlannerTab(); };
+      btnB.onclick = () => { userState.planChoiceByDay[day.id] = "B"; saveUserState(); renderPlannerTab(); };
+
+      const items = plan === "A" ? (day.planA || []) : (day.planB || []);
+      const timeline = document.getElementById("dayTimeline");
+      timeline.innerHTML = items.length ? items.map((it, idx) => `
+        <div class="timeline-item ${plan === "B" ? "plan-b" : ""} open" data-idx="${idx}">
+          <div class="timeline-head">
+            <span>${it.time} — ${it.title}</span>
+            <span class="status-pill ${plan === "B" ? "pill-b" : "pill-a"}">Plan ${plan}</span>
+          </div>
+          <div class="timeline-meta">${it.mode || "Eigen tempo"}</div>
+          <div class="timeline-details">
+            <div>${it.details || ""}</div>
+            ${typeof it.lat === "number" ? `<button class="btn btn-sm" style="margin-top:6px;" onclick="focusMap(${it.lat}, ${it.lng})">Toon op kaart</button>` : ""}
+          </div>
+        </div>
+      `).join("") : `<p style="color:var(--muted);">Geen onderdelen in Plan ${plan}.</p>`;
+
+      const noteEl = document.getElementById("dayNote");
+      noteEl.value = userState.notesByDay[day.id] || "";
+      noteEl.oninput = () => {
+        userState.notesByDay[day.id] = noteEl.value;
+        saveUserState();
+      };
+
+      updateMap(trip, day, plan);
+    }
+
+    function ensureMap() {
+      if (mapInstance) return true;
+      if (typeof L === "undefined") {
+        document.getElementById("mapNote").textContent = "Offline modus: kaarttegels zijn nu niet beschikbaar. Gebruik de lijstweergave.";
+        return false;
+      }
+      mapInstance = L.map("map").setView([36.72, -4.42], 12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 18,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(mapInstance);
+      mapLayerGroup = L.layerGroup().addTo(mapInstance);
+      return true;
+    }
+
+    function updateMap(trip, day, plan) {
+      if (!ensureMap()) return;
+      mapLayerGroup.clearLayers();
+      const bounds = [];
+      if (trip.anchor && typeof trip.anchor.lat === "number") {
+        const m = L.circleMarker([trip.anchor.lat, trip.anchor.lng], { radius: 8, color: "#1d4ed8", fillOpacity: 0.9 })
+          .bindPopup(`<b>Ankerpunt</b><br>${trip.anchor.name}`);
+        m.addTo(mapLayerGroup);
+        bounds.push([trip.anchor.lat, trip.anchor.lng]);
+      }
+      const addPoints = (list, color, label) => {
+        const line = [];
+        (list || []).forEach(it => {
+          if (typeof it.lat === "number" && typeof it.lng === "number") {
+            const m = L.circleMarker([it.lat, it.lng], { radius: 7, color, fillOpacity: 0.85 })
+              .bindPopup(`<b>${label}: ${it.time}</b><br>${it.title}`);
+            m.addTo(mapLayerGroup);
+            bounds.push([it.lat, it.lng]);
+            line.push([it.lat, it.lng]);
+          }
+        });
+        if (line.length >= 2) {
+          L.polyline(line, { color, weight: 3, dashArray: label === "Plan B" ? "6,6" : null }).addTo(mapLayerGroup);
+        }
+      };
+      addPoints(day.planA, "#0f766e", "Plan A");
+      addPoints(day.planB, "#b45309", "Plan B");
+
+      if (bounds.length) mapInstance.fitBounds(bounds, { padding: [30, 30] });
+      document.getElementById("btnFitMap").onclick = () => { if (bounds.length) mapInstance.fitBounds(bounds, { padding: [30, 30] }); };
+    }
+
+    window.focusMap = (lat, lng) => {
+      if (!ensureMap()) return;
+      mapInstance.setView([lat, lng], 14);
+    };
+
+    function renderExcursions() {
+      const trip = getActiveTrip();
+      const tbody = document.getElementById("excursionRows");
+      tbody.innerHTML = (trip.excursions || []).map((ex, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${ex.name}</strong></td>
+          <td>${ex.type}</td>
+          <td>${ex.duration}</td>
+          <td>${ex.cost}</td>
+          <td>${ex.effort}</td>
+          <td><span class="status-pill pill-a">${ex.status}</span></td>
+          <td>${ex.note}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderPacking() {
+      const trip = getActiveTrip();
+      const base = trip.packing || [];
+      const custom = userState.customPackItems[trip.id] || [];
+      const all = [...base, ...custom];
+      const list = document.getElementById("packingList");
+      let checkedCount = 0;
+      list.innerHTML = all.map(item => {
+        const key = `${trip.id}::${item.id}`;
+        const checked = !!userState.packedItems[key];
+        if (checked) checkedCount++;
+        return `
+          <label class="checklist-item ${checked ? "checked" : ""}">
+            <input type="checkbox" data-key="${key}" ${checked ? "checked" : ""} />
+            <span><strong>${item.cat ? item.cat + " · " : ""}</strong>${item.text}</span>
+          </label>
+        `;
+      }).join("");
+      list.querySelectorAll("input[type=checkbox]").forEach(cb => {
+        cb.onchange = () => {
+          userState.packedItems[cb.dataset.key] = cb.checked;
+          saveUserState();
+          renderPacking();
+        };
+      });
+      document.getElementById("packingProgress").textContent = `${checkedCount} van ${all.length} afgevinkt`;
+
+      document.getElementById("btnAddPack").onclick = () => {
+        const inp = document.getElementById("newPackItem");
+        const val = inp.value.trim();
+        if (!val) return;
+        if (!userState.customPackItems[trip.id]) userState.customPackItems[trip.id] = [];
+        userState.customPackItems[trip.id].push({ id: "u-" + Date.now(), text: val, cat: "Eigen" });
+        inp.value = "";
+        saveUserState();
+        renderPacking();
+      };
+    }
+
+    function setupPatchEngine() {
+      const fb = document.getElementById("patchFeedback");
+      const btnApply = document.getElementById("btnApplyPatch");
+      const btnUndo = document.getElementById("btnUndoPatch");
+      btnUndo.disabled = !localStorage.getItem(STORAGE_BACKUP_KEY);
+
+      document.getElementById("btnPreviewPatch").onclick = () => {
+        try {
+          const patch = JSON.parse(document.getElementById("patchInput").value);
+          if (!patch.tripId || !patch.dayId || typeof patch.updates !== "object") {
+            throw new Error("Verplichte velden ontbreken: tripId, dayId, updates.");
+          }
+          const trip = tripData.trips.find(t => t.id === patch.tripId);
+          if (!trip) throw new Error(`Reis '${patch.tripId}' niet gevonden.`);
+          const day = trip.days.find(d => d.id === patch.dayId);
+          if (!day) throw new Error(`Dag '${patch.dayId}' niet gevonden.`);
+          pendingPatch = patch;
+          btnApply.disabled = false;
+          fb.innerHTML = `<div class="alert alert-ok"><strong>Valide patch klaar:</strong> ${Object.keys(patch.updates).join(", ")} worden bijgewerkt in <em>${trip.name} / ${day.label}</em>. Je userState blijft intact.</div>`;
+        } catch (err) {
+          pendingPatch = null;
+          btnApply.disabled = true;
+          fb.innerHTML = `<div class="alert alert-err"><strong>Validatiefout:</strong> ${err.message}</div>`;
+        }
+      };
+
+      btnApply.onclick = () => {
+        if (!pendingPatch) return;
+        localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(tripData));
+        const trip = tripData.trips.find(t => t.id === pendingPatch.tripId);
+        const day = trip.days.find(d => d.id === pendingPatch.dayId);
+        Object.assign(day, pendingPatch.updates);
+        saveTripData();
+        pendingPatch = null;
+        btnApply.disabled = true;
+        btnUndo.disabled = false;
+        renderAll();
+        fb.innerHTML = `<div class="alert alert-ok">Patch toegepast! Backup opgeslagen voor <strong>Ongedaan maken</strong>.</div>`;
+      };
+
+      btnUndo.onclick = () => {
+        const bak = localStorage.getItem(STORAGE_BACKUP_KEY);
+        if (!bak) return;
+        tripData = JSON.parse(bak);
+        saveTripData();
+        localStorage.removeItem(STORAGE_BACKUP_KEY);
+        btnUndo.disabled = true;
+        renderAll();
+        fb.innerHTML = `<div class="alert alert-warn">Laatste patch ongedaan gemaakt.</div>`;
+      };
+
+      document.getElementById("btnExportState").onclick = () => downloadJson("userState-backup.json", userState);
+      document.getElementById("btnExportTrip").onclick = () => downloadJson("tripData-export.json", tripData);
+      document.getElementById("btnResetDemo").onclick = () => {
+        localStorage.removeItem(STORAGE_TRIP_KEY);
+        localStorage.removeItem(STORAGE_USER_KEY);
+        localStorage.removeItem(STORAGE_BACKUP_KEY);
+        tripData = structuredClone(DEFAULT_TRIP_DATA);
+        userState = structuredClone(DEFAULT_USER_STATE);
+        renderAll();
+      };
+    }
+
+    function downloadJson(filename, obj) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    function updateStats() {
+      const el = document.getElementById("storageStats");
+      if (!el) return;
+      el.innerHTML = `App v${APP_VERSION} · Schema v${SCHEMA_VERSION}<br>Reizen geladen: <strong>${tripData.trips.length}</strong> · Afgevinkte items: <strong>${Object.values(userState.packedItems).filter(Boolean).length}</strong> · Dagnotities: <strong>${Object.values(userState.notesByDay).filter(Boolean).length}</strong>`;
+    }
+
+    function setupTabs() {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+          if (btn.dataset.tab === "planner" && mapInstance) {
+            setTimeout(() => mapInstance.invalidateSize(), 120);
+          }
+        };
+      });
+    }
+
+    function renderAll() {
+      renderTripSelect();
+      renderPlannerTab();
+      renderExcursions();
+      renderPacking();
+      updateStats();
+      updateOfflineBadge();
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+
+    setupTabs();
+    setupPatchEngine();
+    renderAll();
+  </script>
+</body>
+</html>
